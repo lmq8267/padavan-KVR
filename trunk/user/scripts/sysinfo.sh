@@ -100,7 +100,35 @@ echo "" # fixed newline
 
 display "内存已用" "$memory_usage" "70" "0" " %" " of ${memory_total}MB"
 
-printf "IP  地址:  \x1B[92m%s\x1B[0m" "WAN:$(nvram get wan_ipaddr)  LAN:$(nvram get lan_ipaddr)"
+# 实时读接口才能在拨号/动态/静态/AP 模式下都准确显示（对齐 web_ex.c wanlink_hook 逻辑）。
+if [ "$(nvram get sw_mode)" = "4" ]; then
+	# AP 模式：主页 WAN 显示的是 br0 的地址
+	wan_if="br0"
+else
+	case "$(nvram get wan_proto)" in
+		pppoe|pptp|l2tp)
+			wan_if="$(nvram get wan0_ifname_t)"
+			case "$wan_if" in
+				ppp*) ;;
+				*) wan_if="ppp0" ;;
+			esac
+			;;
+		*)
+			# 动态/静态走物理 WAN 口；无地址时尝试运行时接口（覆盖 USB Modem 等）
+			wan_if="$(nvram get wan0_ifname)"
+			if ! ifconfig "$wan_if" 2>/dev/null | grep -q 'inet addr' ; then
+				alt_if="$(nvram get wan0_ifname_t)"
+				if ifconfig "$alt_if" 2>/dev/null | grep -q 'inet addr' ; then
+					wan_if="$alt_if"
+				fi
+			fi
+			;;
+	esac
+fi
+wan_ip=$(ifconfig "$wan_if" 2>/dev/null | awk '/inet addr/{print substr($2,6)}')
+[ -z "$wan_ip" ] && wan_ip="---"
+
+printf "IP  地址:  \x1B[92m%s\x1B[0m" "WAN:$wan_ip  LAN:$(nvram get lan_ipaddr)"
 echo ""
 
 display "闪存已用" "$root_usage" "90" "1" " %" " of $root_total"
