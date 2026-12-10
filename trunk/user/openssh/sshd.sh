@@ -113,6 +113,8 @@ EOF
 func_start()
 {
 	[ ! -d "$dir_storage" ] && mkdir -p -m 755 $dir_storage
+	mkdir -p -m 700 /var/empty
+	mkdir -p -m 777 /var/run
 
 	old_path="/etc/storage"
 	rm -f "${old_path}/sshd_config"
@@ -121,8 +123,18 @@ func_start()
 		[ -f "${old_path}/${i}.pub" ] && mv -n "${old_path}/${i}.pub" "$dir_storage"
 	done
 
-	if [ ! -f "$rsa_key" ] || [ ! -f "$ed25519_key" ] ; then
-		/usr/bin/ssh-keygen -A
+	# 10.x 的监听进程只负责拉起 sshd-session/sshd-auth，
+	# 缺少任意一个时 sshd 能起来但拿到连接就会失败，这里提前报错。
+	if [ ! -x /usr/libexec/sshd-session ] || [ ! -x /usr/libexec/sshd-auth ] ; then
+		logger -t sshd "缺少 /usr/libexec/sshd-session 或 sshd-auth，无法启动"
+		exit 1
+	fi
+
+	if [ ! -f "$rsa_key" ] ; then
+		/usr/bin/ssh-keygen -t rsa -f "$rsa_key" -N ""
+	fi
+	if [ ! -f "$ed25519_key" ] ; then
+		/usr/bin/ssh-keygen -t ed25519 -f "$ed25519_key" -N ""
 	fi
 
 	if [ ! -f "$sshd_config" ] ; then

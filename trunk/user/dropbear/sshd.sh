@@ -55,7 +55,11 @@ func_start()
 		key_4="-4"
 	fi
 
-	/usr/sbin/dropbear $key_4 $key_s
+	# 密钥存放在 /etc/storage/dropbear，而 dropbear 默认去 /etc/dropbear
+	# 找 dropbear_*_host_key，不显式指定就会直接退出：
+	# "Early exit: No hostkeys available"
+	/usr/sbin/dropbear $key_4 $key_s \
+		-r "$rsa_key" -r "$ecdsa_key" -r "$ed25519_key"
 }
 
 func_stop()

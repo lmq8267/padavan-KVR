@@ -289,7 +289,8 @@ all:
 romfs:
 	for i in $(dir_y) ; do \
 		[ ! -d $$i ] || \
-		$(MAKE) -C $$i romfs ; \
+		$(MAKE) -C $$i romfs || \
+		exit $$? ; \
 	done
 
 clean:

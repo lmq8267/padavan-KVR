@@ -23,7 +23,7 @@ diff -Nur dropbear-2026.94/src/svr-auth.c dbmod/src/svr-auth.c
 +	if (fgets(buffer, sizeof(buffer), fp) == NULL)
 +		buffer[0] = '\0';
 +	enable = atoi(buffer);
-+	fclose(fp);
++	pclose(fp);
 +	if (enable != 1 && enable != 2)
 +		return;
 +
@@ -35,7 +35,7 @@ diff -Nur dropbear-2026.94/src/svr-auth.c dbmod/src/svr-auth.c
 +			strncpy(title, buffer, sizeof(title) - 1);
 +			title[sizeof(title) - 1] = '\0';
 +		}
-+		fclose(fp);
++		pclose(fp);
 +	}
 +
 +	fp = popen("nvram get wxsend_ssh", "r");
@@ -44,7 +44,7 @@ diff -Nur dropbear-2026.94/src/svr-auth.c dbmod/src/svr-auth.c
 +	if (fgets(buffer, sizeof(buffer), fp) == NULL)
 +		buffer[0] = '\0';
 +	mode = atoi(buffer);
-+	fclose(fp);
++	pclose(fp);
 +
 +	if (authenticated) {
 +		if (mode == 1 || mode == 3) {

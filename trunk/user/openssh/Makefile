@@ -62,6 +62,10 @@ clean:
 	rm -f config_done
 
 romfs:
+	# 目录必须在拷贝之前创建：全新 romfs 里没有 /usr/libexec 时，
+	# romfs-inst.sh 不会自动建目录，第一个 sshd-session 拷贝就会失败，
+	# 后面的 sshd-auth、sshd.sh、sftp-server 全部被跳过。
+	mkdir -p $(INSTALLDIR)/usr/libexec
 ifeq ($(CONFIG_FIRMWARE_INCLUDE_OPENSSH),y)
 	mkdir -p $(INSTALLDIR)/etc_ro/ssh
 	$(ROMFSINST) $(THISDIR)/$(SRC_NAME)/moduli /etc_ro/ssh/moduli
@@ -74,5 +78,4 @@ ifeq ($(CONFIG_FIRMWARE_INCLUDE_OPENSSH),y)
 	$(ROMFSINST) $(THISDIR)/$(SRC_NAME)/sshd-auth /usr/libexec/sshd-auth
 	$(ROMFSINST) -p +x /usr/bin/sshd.sh
 endif
-	mkdir -p $(INSTALLDIR)/usr/libexec
 	$(ROMFSINST) $(THISDIR)/$(SRC_NAME)/sftp-server /usr/libexec/sftp-server
