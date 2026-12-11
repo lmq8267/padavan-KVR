@@ -288,9 +288,20 @@ openvpn_add_compress(FILE *fp, int compress_idx, int is_server_mode)
 	switch (compress_idx)
 	{
 	case 1:
-		/* also use for obtain compress from server */
-		alg_str = "";
-		break;
+		/* OpenVPN 3（iOS/Android Connect）不接受无参数的 compress，
+		 * 服务端选“否”时若生成 compress 和 push "compress"，客户端会报
+		 * "option 'compress' must have at least 1 arguments" 并断开。
+		 * 2026-12-11 iOS 实测。 */
+		if (is_server_mode)
+			return;
+
+		/* 路由器自身作为客户端选“从服务器推送”时，用 allow-compression
+		 * 接受服务端推送的算法。不能写空 compress：OpenVPN 2.5 中它等价于
+		 * COMP_ALG_STUB，会在服务端未启用压缩时也打开压缩帧，导致能连上
+		 * 但数据通道不通（与上面 iOS 的服务端现象同类）。本机客户端为
+		 * OpenVPN 2.5.9，支持 allow-compression。 */
+		fprintf(fp, "allow-compression yes\n");
+		return;
 	case 2:
 		alg_str = " lzo";
 		break;
@@ -1107,7 +1118,11 @@ ovpn_server_expcli_main(int argc, char **argv)
 	fprintf(fp, "persist-tun\n");
 	openvpn_add_auth(fp, nvram_get_int("vpns_ov_mdig"));
 	openvpn_add_cipher(fp, nvram_get_int("vpns_ov_ciph"), nvram_get("vpns_ov_ncp_clist"));
-	openvpn_add_compress(fp, nvram_get_int("vpns_ov_compress"), 0);
+	/* 导出给终端设备时，压缩为 0/1 不写 compress：服务端选“否”时本来
+	 * 就没有压缩，而空参数 compress 会被 OpenVPN 3 直接拒绝。选
+	 * lzo/lz4/lz4-v2 时写明确算法，新旧客户端都能识别（2026-12-11 实测）。 */
+	if (nvram_get_int("vpns_ov_compress") > 1)
+		openvpn_add_compress(fp, nvram_get_int("vpns_ov_compress"), 0);
 	fprintf(fp, "nice %d\n", 0);
 	fprintf(fp, "verb %d\n", 3);
 	fprintf(fp, "mute %d\n", 10);

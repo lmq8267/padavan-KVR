@@ -248,3 +248,40 @@ diff -rupwN inadyn-2.8.1-orig/src/openssl.c inadyn-2.8.1/src/openssl.c
  		      err, X509_verify_cert_error_string(err), depth, buf);
  		if (broken_rtc && err == X509_V_ERR_CERT_NOT_YET_VALID)
  			preverify_ok = 1;
+diff -rupwN inadyn-2.9.1-orig/src/ddns.c inadyn-2.9.1/src/ddns.c
+--- inadyn-2.9.1-orig/src/ddns.c	2021-12-10 03:51:55.000000000 +0800
++++ inadyn-2.9.1/src/ddns.c	2026-12-11 20:13:05.611194214 +0800
+@@ -232,9 +232,16 @@
+ 			goto error;
+
+ 		if (IN6_IS_ADDR_UNSPECIFIED(addr) || IN6_IS_ADDR_LOOPBACK(addr) ||
+-		    IN6_IS_ADDR_LINKLOCAL(addr)   || IN6_IS_ADDR_SITELOCAL(addr))
++		    IN6_IS_ADDR_SITELOCAL(addr))
+ 			goto error;
+
++		/* fe80 是链路本地地址，被 inadyn 遍历接口或解析 checkip 响应时
++		 * 会经常遇到；它不是可上报的公网地址，交给 error 分支会每轮
++		 * 打印 “Invalid/local address fe80…”，ddns_verbose=debug 时
++		 * 定期刷屏。这里静默忽略（2026-12-11 实测 DDNS 日志被 fe80 刷屏）。 */
++		if (IN6_IS_ADDR_LINKLOCAL(addr))
++			return 0;
++
+ 		logit(LOG_DEBUG, "IPv6 address %s is valid.", host);
+ 		return 1;
+ 	}
+@@ -427,6 +434,15 @@
+
+ 		pos = strlen(ctx->work_buf);
+ 		family = ifa->ifa_addr->sa_family;
++
++		/* 接口上几乎总有一个 fe80 地址，它不是可上报的公网地址。
++		 * 如果交给下面的 is_address_valid() 处理，每次检查都会打印
++		 * “Invalid/local address fe80…, skipping”，造成定期日志刷屏，
++		 * 这里直接静默跳过（2026-12-11 实测）。 */
++		if (family == AF_INET6 &&
++		    IN6_IS_ADDR_LINKLOCAL(&((struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr))
++			continue;
++
+ 		if (family == AF_INET || family == AF_INET6) {
+ 			result = getnameinfo(ifa->ifa_addr, ((family == AF_INET)
+ 							     ? sizeof(struct sockaddr_in)

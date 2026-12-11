@@ -232,8 +232,15 @@ static int is_address_valid(int family, const char *host)
 			goto error;
 
 		if (IN6_IS_ADDR_UNSPECIFIED(addr) || IN6_IS_ADDR_LOOPBACK(addr) ||
-		    IN6_IS_ADDR_LINKLOCAL(addr)   || IN6_IS_ADDR_SITELOCAL(addr))
+		    IN6_IS_ADDR_SITELOCAL(addr))
 			goto error;
+
+		/* fe80 是链路本地地址，被 inadyn 遍历接口或解析 checkip 响应时
+		 * 会经常遇到；它不是可上报的公网地址，交给 error 分支会每轮
+		 * 打印 “Invalid/local address fe80…”，ddns_verbose=debug 时
+		 * 定期刷屏。这里静默忽略（2026-12-11 实测 DDNS 日志被 fe80 刷屏）。 */
+		if (IN6_IS_ADDR_LINKLOCAL(addr))
+			return 0;
 
 		logit(LOG_DEBUG, "IPv6 address %s is valid.", host);
 		return 1;
@@ -427,6 +434,15 @@ static int get_address_iface(ddns_t *ctx, const char *ifname, char *address, siz
 
 		pos = strlen(ctx->work_buf);
 		family = ifa->ifa_addr->sa_family;
+
+		/* 接口上几乎总有一个 fe80 地址，它不是可上报的公网地址。
+		 * 如果交给下面的 is_address_valid() 处理，每次检查都会打印
+		 * “Invalid/local address fe80…, skipping”，造成定期日志刷屏，
+		 * 这里直接静默跳过（2026-12-11 实测）。 */
+		if (family == AF_INET6 &&
+		    IN6_IS_ADDR_LINKLOCAL(&((struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr))
+			continue;
+
 		if (family == AF_INET || family == AF_INET6) {
 			result = getnameinfo(ifa->ifa_addr, ((family == AF_INET)
 							     ? sizeof(struct sockaddr_in)
