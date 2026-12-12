@@ -317,10 +317,16 @@ static int setup(ddns_t *ctx, ddns_info_t *info, ddns_alias_t *hostname)
 	}
 
 	rc = get_id(data->zone_id, MAX_ID, info, ctx->request_buf, len);
-	if (rc != RC_OK) {
+	if (rc == RC_DDNS_RSP_NOHOST) {
+		/* 只有 HTTP 成功、JSON 里没有 id 时才是 zone 真的不存在。
+		 * 连接/认证失败时 get_id 已经打出真实原因，这里再报
+		 * “Zone not found”会误导用户去改域名（2026-12-12）。
+		 */
 		logit(LOG_ERR, "Zone '%s' not found.", zone_name);
 		return rc;
 	}
+	if (rc != RC_OK)
+		return rc;
 	
 	logit(LOG_DEBUG, "Cloudflare Zone: '%s' Id: %s", zone_name, data->zone_id);
 

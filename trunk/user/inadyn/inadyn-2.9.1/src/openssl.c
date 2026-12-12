@@ -170,12 +170,20 @@ int ssl_open(http_t *client, char *msg)
 #else
 	SSL_CTX_set_options(client->ssl_ctx, SSL_OP_SINGLE_DH_USE | SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 | SSL_OP_NO_COMPRESSION);
 #endif
-	SSL_CTX_set_verify(client->ssl_ctx, SSL_VERIFY_PEER, verify_callback);
-	SSL_CTX_set_verify_depth(client->ssl_ctx, 150);
+	if (secure_ssl) {
+		SSL_CTX_set_verify(client->ssl_ctx, SSL_VERIFY_PEER, verify_callback);
+		SSL_CTX_set_verify_depth(client->ssl_ctx, 150);
 
-	/* Try to figure out location of trusted CA certs on system */
-	if (ssl_set_ca_location(client))
-		return ssl_fail(client, RC_HTTPS_NO_TRUSTED_CA_STORE);
+		/* Try to figure out location of trusted CA certs on system */
+		if (ssl_set_ca_location(client))
+			return ssl_fail(client, RC_HTTPS_NO_TRUSTED_CA_STORE);
+	} else {
+		/* secure-ssl = false 时连 CA 根证书也不加载。路由器固件里
+		 * 经常没有 /etc/ssl/certs，原来的代码即使校验证书的回调
+		 * 会返回 1，也会先因为 CA store 缺失而失败（2026-12-12
+		 * DDNS 报 Failed connecting，用户要求忽略证书验证）。 */
+		SSL_CTX_set_verify(client->ssl_ctx, SSL_VERIFY_NONE, NULL);
+	}
 
 	client->ssl = SSL_new(client->ssl_ctx);
 	if (!client->ssl)

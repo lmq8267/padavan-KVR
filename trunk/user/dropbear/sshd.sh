@@ -20,6 +20,11 @@ func_createkeys()
 	chmod 600 "$ed25519_key"
 }
 
+func_checkkey()
+{
+	[ -f "$1" ] && /usr/bin/dropbearkey -y -f "$1" >/dev/null 2>&1
+}
+
 func_start()
 {
 	key_s=""
@@ -32,16 +37,18 @@ func_start()
 		[ -f "${old_pattern}_${i}" ] && mv -n "${old_pattern}_${i}" "$dir_storage/${i}"
 	done
 
-	if [ ! -f "$rsa_key" ] ; then
+	if ! func_checkkey "$rsa_key" ; then
 		func_createkeys
 	fi
 
-	if [ ! -f "$ecdsa_key" ] ; then
+	if ! func_checkkey "$ecdsa_key" ; then
+		rm -f "$ecdsa_key"
 		/usr/bin/dropbearkey -t ecdsa -f "$ecdsa_key"
 		chmod 600 "$ecdsa_key"
 	fi
 
-	if [ ! -f "$ed25519_key" ] ; then
+	if ! func_checkkey "$ed25519_key" ; then
+		rm -f "$ed25519_key"
 		/usr/bin/dropbearkey -t ed25519 -f "$ed25519_key"
 		chmod 600 "$ed25519_key"
 	fi
@@ -55,11 +62,15 @@ func_start()
 		key_4="-4"
 	fi
 
-	# 密钥存放在 /etc/storage/dropbear，而 dropbear 默认去 /etc/dropbear
-	# 找 dropbear_*_host_key，不显式指定就会直接退出：
-	# "Early exit: No hostkeys available"
-	/usr/sbin/dropbear $key_4 $key_s \
-		-r "$rsa_key" -r "$ecdsa_key" -r "$ed25519_key"
+	/usr/sbin/dropbear -F -E $key_4 $key_s \
+		-r "$rsa_key" -r "$ecdsa_key" -r "$ed25519_key" \
+		2>&1 | logger -t dropbear &
+	sleep 2
+
+	if ! pidof dropbear >/dev/null 2>&1 ; then
+		logger -t dropbear "dropbear failed to start, check host keys"
+		return 1
+	fi
 }
 
 func_stop()
@@ -69,7 +80,7 @@ func_stop()
 
 case "$1" in
 start)
-	func_start $2
+	func_start $2 || exit 1
 	;;
 stop)
 	func_stop
