@@ -227,7 +227,8 @@ var enabled5Gclass = '<% nvram_match_x("","wl_radio_x", "1", "btn-info"); %>';
 var enabledGuest2Gclass = '<% nvram_match_x("","rt_guest_enable", "1", "btn-info"); %>';
 var enabledGuest5Gclass = '<% nvram_match_x("","wl_guest_enable", "1", "btn-info"); %>';
 var enabledBtnCommit = '<% nvram_match_x("","nvram_manual", "0", "display:none;"); %>';
-var enabledBtnttyd = '<% nvram_match_x("","ttyd_enable", "0", "display:none;"); %>';
+// 按钮必须同时满足两个条件才显示：固件编译了 ttyd（found_app_ttyd），且用户明确开启（ttyd_enable=1）。
+var enabledBtnttyd = (found_app_ttyd() && '<% nvram_get_x("", "ttyd_enable"); %>' === '1') ? '' : 'display:none;';
 
 // L3 = The third Level of Menu
 function show_banner(L3){

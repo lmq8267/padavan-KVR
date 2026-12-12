@@ -285,3 +285,46 @@ diff -rupwN inadyn-2.9.1-orig/src/ddns.c inadyn-2.9.1/src/ddns.c
  		if (family == AF_INET || family == AF_INET6) {
  			result = getnameinfo(ifa->ifa_addr, ((family == AF_INET)
  							     ? sizeof(struct sockaddr_in)
+diff -rupwN inadyn-2.9.1-orig/src/cache.c inadyn-2.9.1/src/cache.c
+--- inadyn-2.9.1-orig/src/cache.c	2021-12-10 03:51:55.000000000 +0800
++++ inadyn-2.9.1/src/cache.c	2026-12-12 10:00:00.000000000 +0800
+@@ -46,10 +46,10 @@
+ {
+ 	int error;
+ 	struct addrinfo hints;
+-	struct addrinfo *result;
++	struct addrinfo *result, *ai, *pick = NULL;
+
+ 	memset(&hints, 0, sizeof(struct addrinfo));
+-	hints.ai_family = AF_INET;	/* IPv4 */
++	hints.ai_family = AF_UNSPEC;
+ 	hints.ai_socktype = SOCK_DGRAM;	/* Datagram socket */
+ 	hints.ai_flags = 0;
+ 	hints.ai_protocol = 0;          /* Any protocol */
+@@ -58,8 +58,25 @@
+ 	if (!error) {
+ 		char address[MAX_ADDRESS_LEN];
+
++		/* 以前固定用 AF_INET，只查 A 记录。域名只有 AAAA 时
++		 * getaddrinfo() 返回 EAI_NONAME，缓存地址为空，每次启动都会
++		 * 判定为地址变化并强制更新一次（2026-12-12 用户日志出现
++		 * Failed resolving ... 与 Update forced ...）。
++		 * 改为 AF_UNSPEC，仍优先取 A 以保持 IPv4 场景的旧行为，
++		 * 没有 A 记录时回退到 AAAA，避免纯 IPv6 域名反复强制更新。 */
++		for (ai = result; ai; ai = ai->ai_next) {
++			if (ai->ai_family == AF_INET) {
++				pick = ai;
++				break;
++			}
++			if (!pick && ai->ai_family == AF_INET6)
++				pick = ai;
++		}
++		if (!pick)
++			pick = result;
++
+ 		/* DNS reply for alias found, convert to IP# */
+-		if (!getnameinfo(result->ai_addr, result->ai_addrlen, address, sizeof(address), NULL, 0, NI_NUMERICHOST)) {
++		if (!getnameinfo(pick->ai_addr, pick->ai_addrlen, address, sizeof(address), NULL, 0, NI_NUMERICHOST)) {
+ 			/* Update local record for next checkip call. */
+ 			alias->last_update = 0;
+ 			strlcpy(alias->address, address, sizeof(alias->address));
